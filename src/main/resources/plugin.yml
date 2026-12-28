@@ -1,14 +1,17 @@
 name: AllayFind
-version: 1.0.0
-main: net.allayfind.paper.AllayFindPlugin
-api-version: '1.21'
-description: Persistent AllayFind vote receiver and rewards
+version: '${project.version}'
+main: net.allayfind.AllayFindPlugin
+api-version: '1.13'
+folia-supported: true
 author: AllayFind
+description: Голосование и награды для серверов AllayFind
 commands:
   allayfind:
-    description: AllayFind diagnostics and reward recovery
-    usage: /allayfind <status|poll|queue|retry UUID|confirm UUID>
+    description: Управление плагином AllayFind
+    usage: "/allayfind <status|reload|check|queue|resolve>"
     permission: allayfind.admin
+    permission-message: "У вас нет прав на эту команду."
 permissions:
   allayfind.admin:
+    description: Доступ к управлению AllayFind
     default: op

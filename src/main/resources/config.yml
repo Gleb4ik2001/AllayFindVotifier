@@ -1,14 +1,23 @@
-# Restart the server after changing these settings.
-site-url: "https://your-allayfind-site.example"
+# Адрес сайта AllayFind без пути /api/...
+site-url: "https://allayfind.com"
+
+# ID карточки сервера на сайте
 server-id: 0
+
+# Ключ из раздела «Получение голосов → API AllayFind»
 api-token: ""
-# Paper Java listing; use bedrock only for a matching crossplay listing.
+
+# Редакция карточки сервера
 edition: "java"
+
+# Интервал проверки новых голосов в секундах
 poll-seconds: 30
-# Never enable on a public server. Plain HTTP only for loopback development.
+
+
+# Разрешить HTTP только для localhost при локальной разработке
 allow-local-http: false
-# Commands are frozen per vote when it is first stored locally.
-# Executed as console, only when the player is online. No leading slash.
+
+# Команды наград: без начального /
+# {player} будет заменяться игровым ником
 reward-commands:
   - "give {player} minecraft:diamond 1"
-# Available placeholders: {player}, {uuid}, {vote_id}
