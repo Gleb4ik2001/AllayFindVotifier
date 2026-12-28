@@ -5,7 +5,7 @@
     <modelVersion>4.0.0</modelVersion>
     <groupId>net.allayfind</groupId>
     <artifactId>allayfind-plugin</artifactId>
-    <version>1.1.0-rc2</version>
+    <version>1.1.0-rc3</version>
     <packaging>jar</packaging>
     <name>AllayFind</name>
     <properties>

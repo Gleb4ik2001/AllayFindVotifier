@@ -7,6 +7,11 @@ import java.util.*;
 
 public final class VoteStorage implements AutoCloseable {
     private static final Gson JSON = new Gson();
+    private static final String CREATE_METADATA =
+            "CREATE TABLE IF NOT EXISTS metadata (name TEXT PRIMARY KEY, value TEXT NOT NULL)";
+    private static final String CREATE_VOTES = "CREATE TABLE IF NOT EXISTS votes ("
+            + "id TEXT PRIMARY KEY, nickname TEXT NOT NULL, edition TEXT NOT NULL, created_at TEXT NOT NULL, "
+            + "state TEXT NOT NULL DEFAULT 'pending', commands_json TEXT)";
     private final Connection connection;
 
     public static final class Reward {
@@ -41,8 +46,11 @@ public final class VoteStorage implements AutoCloseable {
             s.execute("PRAGMA busy_timeout = 5000");
             s.execute("PRAGMA journal_mode = WAL");
             s.execute("PRAGMA synchronous = FULL");
-            s.execute("CREATE TABLE IF NOT EXISTS metadata (name TEXT PRIMARY KEY, value TEXT NOT NULL)");
-            s.execute("CREATE TABLE IF NOT EXISTS votes ( id TEXT PRIMARY KEY, nickname TEXT NOT NULL, edition TEXT NOT NULL, created_at TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'pending', commands_json TEXT )");
+        }
+        if (hasColumn("metadata", "key")) migrateFromVersion1();
+        try (Statement s = connection.createStatement()) {
+            s.execute(CREATE_METADATA);
+            s.execute(CREATE_VOTES);
         }
         try (PreparedStatement s = connection.prepareStatement(
                 "INSERT OR IGNORE INTO metadata(name,value) VALUES ('scope',?)")) {
@@ -55,20 +63,71 @@ public final class VoteStorage implements AutoCloseable {
                 throw new SQLException("База принадлежит другому сайту или ID сервера.");
             }
         }
-        boolean hasCommands = false;
-        try (Statement s = connection.createStatement();
-             ResultSet r = s.executeQuery("PRAGMA table_info(votes)")) {
-            while (r.next()) {
-                if ("commands_json".equals(r.getString("name"))) hasCommands = true;
-            }
-        }
-        if (!hasCommands) {
+        if (!hasColumn("votes", "commands_json")) {
             try (Statement s = connection.createStatement()) {
                 s.execute("ALTER TABLE votes ADD COLUMN commands_json TEXT");
             }
         }
         try (Statement s = connection.createStatement()) {
             s.execute("CREATE INDEX IF NOT EXISTS votes_reward_queue ON votes(state, nickname COLLATE NOCASE, created_at)");
+        }
+    }
+
+    private boolean hasColumn(String table, String column) throws SQLException {
+        try (Statement s = connection.createStatement()) {
+            // Для отсутствующей таблицы старый драйвер не возвращает ResultSet.
+            if (!s.execute("PRAGMA table_info(" + table + ")")) return false;
+            try (ResultSet r = s.getResultSet()) {
+                while (r.next()) {
+                    if (column.equals(r.getString("name"))) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Версия 1.0.0 хранила адрес сайта вместе с редакцией: «…/votes/#java».
+    // Всё переносится одной транзакцией: при сбое прежняя база остаётся нетронутой.
+    private void migrateFromVersion1() throws SQLException {
+        connection.setAutoCommit(false);
+        try (Statement s = connection.createStatement()) {
+            String edition = "java";
+            String scope = null;
+            try (ResultSet r = s.executeQuery("SELECT value FROM metadata WHERE key='scope'")) {
+                if (r.next()) scope = r.getString(1);
+            }
+            int separator = scope == null ? -1 : scope.lastIndexOf('#');
+            if (separator >= 0) {
+                edition = scope.substring(separator + 1);
+                scope = scope.substring(0, separator);
+            }
+            s.executeUpdate("ALTER TABLE votes RENAME TO votes_v1");
+            s.executeUpdate("DROP TABLE metadata");
+            s.executeUpdate(CREATE_METADATA);
+            s.executeUpdate(CREATE_VOTES);
+            if (scope != null) {
+                try (PreparedStatement insert = connection.prepareStatement(
+                        "INSERT INTO metadata(name,value) VALUES ('scope',?)")) {
+                    insert.setString(1, scope);
+                    insert.executeUpdate();
+                }
+            }
+            try (PreparedStatement copy = connection.prepareStatement(
+                    "INSERT INTO votes(id,nickname,edition,created_at,state,commands_json) "
+                    + "SELECT id,nickname,?,created,state,commands FROM votes_v1")) {
+                copy.setString(1, edition);
+                copy.executeUpdate();
+            }
+            // Не CASE внутри копирования: SQLite 3.7.2 портит им значения остальных состояний.
+            s.executeUpdate("UPDATE votes SET state='completed' WHERE state='done'");
+            s.executeUpdate("UPDATE votes SET state='processing' WHERE state='executing'");
+            s.executeUpdate("DROP TABLE votes_v1");
+            connection.commit();
+        } catch (SQLException | RuntimeException error) {
+            connection.rollback();
+            throw error;
+        } finally {
+            connection.setAutoCommit(true);
         }
     }
 
