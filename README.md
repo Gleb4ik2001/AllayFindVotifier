@@ -14,7 +14,8 @@ NuVotifier и дополнительный TCP-порт не нужны. Вст�
 
 ## Установка
 
-1. Скопировать `target/allayfind-plugin-<версия>.jar` в `plugins/`.
+1. Скачать `allayfind-plugin-<версия>.jar` со страницы
+   [Releases](https://github.com/Gleb4ik2001/AllayFindVotifier/releases/latest) и положить в `plugins/`.
 2. Запустить сервер. Создастся `plugins/AllayFind/config.yml`; с пустым ключом
    плагин отключится и попросит проверить конфигурацию.
 3. На сайте: «Мои серверы → Получение голосов → API AllayFind → Создать ключ».
